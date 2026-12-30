@@ -22,14 +22,31 @@ jobs:
         run: |
           mkdir -p ~/.ssh
 
-          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SERVER_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
 
           chmod 600 ~/.ssh/id_ed25519
 
+          echo "Checking private key..."
+
           ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null
+
+          echo "Private key is valid."
 
           ssh-keyscan -T 10 -p "$SERVER_PORT" \
             "$SERVER_HOST" >> ~/.ssh/known_hosts
+
+      - name: Test SSH Connection
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          ssh -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -i ~/.ssh/id_ed25519 \
+            -p "$SERVER_PORT" \
+            "$SERVER_USER@$SERVER_HOST" \
+            "echo SSH connection successful"
 
       - name: Deploy to Server
         env:
