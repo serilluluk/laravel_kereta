@@ -1,6 +1,9 @@
+# LINK WEB:
+# https://syeril.ftiku.my.id/
+# LINK GITHUB:
+# https://github.com/USERNAME_GITHUB_KAMU/NAMA_REPO_KAMU.git
 
-name: Deploy Laravel to Virtualmin
-
+name: Deploy Laravel Kereta ke Hosting via FTP
 on:
   push:
     branches:
@@ -8,59 +11,46 @@ on:
 
 jobs:
   deploy:
+    name: Deploy via FTP (lftp Port 2121)
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup SSH
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: intl, mbstring, pdo_mysql
+
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Upload to server via FTP (lftp)
         env:
-          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          mkdir -p ~/.ssh
-
-          printf '%s\n' "$SERVER_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
-
-          chmod 600 ~/.ssh/id_ed25519
-
-          echo "Checking private key..."
-
-          ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null
-
-          echo "Private key is valid."
-
-          ssh-keyscan -T 10 -p "$SERVER_PORT" \
-            "$SERVER_HOST" >> ~/.ssh/known_hosts
-
-      - name: Test SSH Connection
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          ssh -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -i ~/.ssh/id_ed25519 \
-            -p "$SERVER_PORT" \
-            "$SERVER_USER@$SERVER_HOST" \
-            "echo SSH connection successful"
-
-      - name: Deploy to Server
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          ssh -i ~/.ssh/id_ed25519 \
-            -p "$SERVER_PORT" \
-            "$SERVER_USER@$SERVER_HOST" \
-            'cd /home/syeril/laravel_kereta &&
-             git pull origin main &&
-             composer install --no-dev --optimize-autoloader &&
-             php artisan config:clear &&
-             php artisan config:cache &&
-             php artisan route:cache &&
-             php artisan view:cache'
+          lftp -c "
+            set ftp:ssl-allow no;
+            set ftp:passive-mode yes;
+            set net:timeout 30;
+            set net:max-retries 3;
+            set net:reconnect-interval-base 5;
+            open -u $FTP_USERNAME,$FTP_PASSWORD -p 2121 $FTP_SERVER;
+            mirror -R --only-newer --verbose \
+              --exclude-glob .git* \
+              --exclude-glob .env \
+              --exclude-glob .env.example \
+              --exclude-glob node_modules/ \
+              --exclude-glob vendor/ \
+              --exclude-glob tests/ \
+              --exclude-glob storage/logs/ \
+              --exclude-glob storage/framework/cache/ \
+              --exclude-glob storage/framework/sessions/ \
+              --exclude-glob storage/framework/views/ \
+              --exclude-glob README.md \
+              ./ /public_html/;
+            quit
+          "
