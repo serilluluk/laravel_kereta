@@ -2,6 +2,7 @@
 # https://syeril.ftiku.my.id/
 # LINK GITHUB:
 # https://github.com/USERNAME_GITHUB_KAMU/NAMA_REPO_KAMU.git
+# Update dokumentasi link dan workflow deploy
 
 name: Deploy Laravel Kereta ke Hosting via FTP
 on:
